@@ -292,6 +292,7 @@ function atualizarDistanciaRealizada_(idDgmb, opcoes) {
   vinculos.forEach(function(vinculo) {
     var linha = Number(vinculo.linha_inscricao || 0);
     if (vinculo.estado_operacional && vinculo.estado_operacional !== 'EM_OPERACAO') return;
+    if(typeof meuGiroCoordenacaoBloqueia_==='function'&&meuGiroCoordenacaoBloqueia_(vinculo.id_desafio,false))return;
     if (!vinculo.apto || !vinculo.periodo_inicio || !vinculo.periodo_fim ||
         linha < 2 || linha > dados.length) return;
     if (String(dados[linha - 1][colId] || '').trim() !== id) return;
