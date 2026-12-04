@@ -152,6 +152,7 @@ function listarPendenciasValidacaoCertificado(adminIdDgmb) {
 }
 
 function atualizarStatusValidacaoCertificadoAdmin(payload) {
+  var lock=LockService.getScriptLock();lock.waitLock(30000);
   try {
     var data = payload || {};
     var acesso = validarAcessoAdminCertificado_(data.admin_id_dgmb);
@@ -246,7 +247,7 @@ function atualizarStatusValidacaoCertificadoAdmin(payload) {
     }
 
     var desafioConfirmado=obterIdDesafioRegistro_(rowConfirmacao,idxIdDesafio,idxObsRegistro);
-    if(meuGiroEstadoOperacionalAtual_(desafioConfirmado)!=='EM_OPERACAO')return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Desafio protegido. Validação do certificado somente consulta.'};
+    if((typeof meuGiroCoordenacaoBloqueia_==='function'&&meuGiroCoordenacaoBloqueia_(desafioConfirmado,true))||meuGiroEstadoOperacionalAtual_(desafioConfirmado)!=='EM_OPERACAO')return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Desafio protegido. Validação do certificado somente consulta.'};
     sh.getRange(linhaAtualizacao, idxStatusValidacao + 1).setValue(novoStatus);
     SpreadsheetApp.flush();
     var statusFinalSalvo = adminCertificadoNormalizarStatusValidacao_(sh.getRange(linhaAtualizacao, idxStatusValidacao + 1).getValue());
@@ -269,7 +270,7 @@ function atualizarStatusValidacaoCertificadoAdmin(payload) {
     };
   } catch (err) {
     return { ok: false, code: 'ADMIN_CERTIFICADO_ATUALIZAR_ERROR', msg: err && err.message ? err.message : 'Erro interno ao atualizar validação de certificado.' };
-  }
+  } finally { try{SpreadsheetApp.flush();}finally{lock.releaseLock();} }
 }
 
 function adminCertificadoBuildMapaNomesPessoas_() {
