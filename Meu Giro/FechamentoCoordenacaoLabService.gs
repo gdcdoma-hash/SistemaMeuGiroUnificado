@@ -28,8 +28,11 @@ function meuGiroCoordenacaoFixture_(id){
 }
 function meuGiroCoordenacaoBloqueia_(id,certificado){
   id=normalizeText_(id);
-  if(!meuGiroCoordenacaoFixture_(id))return false;
-  var r=meuGiroCoordenacaoLer_(getSpreadsheet_(),id);
+  // A barreira persistente não é desativada pela retirada da propriedade.
+  if(String(ScriptApp.getScriptId())!=='1N-10MQMYaq_91O75W_TFF837vPR6KfSDpJwVQJNS7776IwGo56NuppzG'||dgmbMeuGiroSpreadsheetId_()!=='1ivfrue_toKUiopYq1Xlx4UR_yFrKHFpyIgVn19xqEUA')return false;
+  var ss=getSpreadsheet_();
+  if(!ss.getSheetByName(MG_COORD_ABA_)){if(meuGiroCoordenacaoFixture_(id))throw new Error('Aba de coordenação LAB não configurada.');return false;}
+  var r=meuGiroCoordenacaoLer_(ss,id);
   if(!r)return false;
   return !!certificado||r.meuGiro==='CAPTURANDO'||r.meuGiro==='PRONTO';
 }
