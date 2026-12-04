@@ -1,0 +1,93 @@
+name: Preflight integração seletiva GAS LAB (somente leitura)
+on:
+  push:
+    branches:
+      - feat/protecao-historico-portal-20261204
+    paths:
+      - '.github/workflows/preflight-integracao-fechamento-readonly.yml'
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Autenticar
+        shell: bash
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -eu
+          test -n "$CLASPRC_JSON"
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Simular integração dos arquivos modificados, sem enviar ao GAS
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AUDIT_ROOT="$GITHUB_WORKSPACE"
+          export AUDIT_RUNTIME="Meu Giro"
+          export AUDIT_LAB="1N-10MQMYaq_91O75W_TFF837vPR6KfSDpJwVQJNS7776IwGo56NuppzG"
+          export AUDIT_BASE="main"
+          python3 - <<'PY'
+          import os,pathlib,subprocess,tempfile,json,hashlib,collections
+          root=pathlib.Path(os.environ['AUDIT_ROOT'])
+          rt=os.environ['AUDIT_RUNTIME']
+          def git(*args): return subprocess.check_output(['git','-C',str(root),*args])
+          base=git('merge-base','HEAD','origin/'+os.environ['AUDIT_BASE']).decode().strip()
+          def relative(p):
+              p=pathlib.PurePosixPath(p)
+              if rt=='.':
+                  if len(p.parts)!=1:return None
+                  rel=str(p)
+              else:
+                  if not str(p).startswith(rt+'/'):return None
+                  rel=str(p)[len(rt)+1:]
+              if pathlib.PurePosixPath(rel).suffix in ('.gs','.html') or rel=='appsscript.json':return rel
+              return None
+          def normalized(b):return b.replace(b'\r\n',b'\n').replace(b'\r',b'\n').rstrip(b'\n')+b'\n'
+          def content(ref,path):
+              p=subprocess.run(['git','-C',str(root),'show',ref+':'+path],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+              return normalized(p.stdout) if p.returncode==0 else None
+          changes=[(p,relative(p)) for p in git('diff','--name-only',base,'HEAD').decode().splitlines()]
+          changes=[(p,r) for p,r in changes if r]
+          counts=collections.Counter()
+          with tempfile.TemporaryDirectory(prefix='gas-preflight-') as t:
+              d=pathlib.Path(t);remote=d/'remote';remote.mkdir()
+              (remote/'.clasp.json').write_text(json.dumps({'scriptId':os.environ['AUDIT_LAB'],'rootDir':'.'}))
+              p=subprocess.run(['clasp','pull'],cwd=remote,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+              if p.returncode:raise SystemExit('PREFLIGHT_PULL_FALHOU')
+              if not (remote/'appsscript.json').is_file():raise SystemExit('PREFLIGHT_PULL_INCOMPLETO')
+              print('PREFLIGHT BASE='+base+' TOTAL_PATCH='+str(len(changes)),flush=True)
+              for path,rel in changes:
+                  b=content(base,path);f=content('HEAD',path)
+                  rpath=remote/rel
+                  if not rpath.is_file() and rpath.suffix=='.gs':rpath=rpath.with_suffix('.js')
+                  r=normalized(rpath.read_bytes()) if rpath.is_file() else None
+                  if f is None: tag='EXCLUSAO_BLOQUEADA'
+                  elif r==f:tag='JA_PRESENTE'
+                  elif b is None:tag='NOVO_ARQUIVO' if r is None else 'CONFLITO_ARQUIVO_NOVO'
+                  elif r is None:tag='CONFLITO_AUSENTE_EDITOR'
+                  elif r==b:tag='PATCH_DIRETO'
+                  else:
+                      a=d/'editor';bb=d/'base';c=d/'feature'
+                      a.write_bytes(r);bb.write_bytes(b);c.write_bytes(f)
+                      merge=subprocess.run(['git','merge-file','-p',str(a),str(bb),str(c)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+                      tag='MERGE_3VIAS_LIMPO' if merge.returncode==0 else 'CONFLITO_MERGE'
+                  counts[tag]+=1
+                  print('PATCH '+tag+' '+rel,flush=True)
+              print('PREFLIGHT_RESUMO '+json.dumps(dict(counts),sort_keys=True),flush=True)
+              if any(k.startswith('CONFLITO') or k.startswith('EXCLUSAO') for k in counts):print('PREFLIGHT_RESULTADO=REVISAO_MANUAL',flush=True)
+              else:print('PREFLIGHT_RESULTADO=SEM_CONFLITO_TEXTUAL_NAO_HOMOLOGADO',flush=True)
+          PY
+      - name: Limpar credencial local
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
