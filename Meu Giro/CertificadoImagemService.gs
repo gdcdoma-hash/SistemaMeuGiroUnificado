@@ -1,5 +1,6 @@
 function gerarCertificadoImagem_(contexto) {
   var ctx = contexto || {};
+  if(ctx.estado_operacional && ctx.estado_operacional!=='EM_OPERACAO')return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Emissão de imagem bloqueada para desafio protegido.'};
   var dadosVisuais = certificadoBuscarDadosVisuais_(ctx);
   var pastaDestino = certificadoGetOuCriarPastaDesafio_(ctx.id_desafio);
   var nomeArquivoPartes = [
