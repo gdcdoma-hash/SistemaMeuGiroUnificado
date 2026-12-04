@@ -747,7 +747,8 @@ function buildListaDesafiosContexto_(ss) {
     periodos: { byAba: {}, byId: {}, byIdPeriodo: {} },
     status: { byId: {}, byIdPeriodo: {}, possuiColunaId: false },
     tipoMeta: { byId: {}, byIdPeriodo: {} },
-    modalidade: { byId: {}, byIdPeriodo: {} }
+    modalidade: { byId: {}, byIdPeriodo: {} },
+    estadoOperacional: {configurado:false,estados:Object.create(null)}
   };
   var lista = ss.getSheetByName(SHEETS.LISTA_DESAFIOS || 'ListaDesafios');
   if (!lista) {
@@ -777,6 +778,7 @@ function buildListaDesafiosContexto_(ss) {
   }
 
   var map = buildHeaderMap_(rows[0]);
+  contexto.estadoOperacional=meuGiroMapaEstadoOperacional_(rows);
   var idxAba = getOptionalColumnIndex_(map, ['aba', 'aba desafio', 'abadesafio']);
   var idxIdPeriodo = getOptionalColumnIndex_(map, [
     'id',
@@ -1097,6 +1099,34 @@ function obterLinhasDgmbDesafiosUsuario_(cacheDesafios, idDgmb) {
   };
 }
 
+// Contrato compartilhado com Portal Giro: Estado_Operacional, não Status do catálogo.
+function meuGiroMapaEstadoOperacional_(rows) {
+  var map = buildHeaderMap_((rows||[])[0]||[]);
+  var idxEstado=getOptionalColumnIndex_(map,['estado_operacional','estado operacional']);
+  var idxId=getOptionalColumnIndex_(map,['id_desafio_lista','id desafio lista']);
+  var estados=Object.create(null);
+  if(idxEstado<0)return {configurado:false,estados:estados};
+  (rows||[]).slice(1).forEach(function(row){
+    var id=idxId>=0?normalizeText_(row[idxId]):'';
+    if(!id)return;
+    var estado=normalizeText_(row[idxEstado]).toUpperCase()||'EM_OPERACAO';
+    estados[id]=Object.prototype.hasOwnProperty.call(estados,id)||['EM_OPERACAO','FECHADO_OPERACIONALMENTE','ARQUIVADO'].indexOf(estado)<0?'INDETERMINADO':estado;
+  });
+  return {configurado:true,estados:estados};
+}
+function meuGiroEstadoOperacional_(mapa,id) {
+  if(!mapa||!mapa.configurado)return 'EM_OPERACAO';
+  return mapa.estados[normalizeText_(id)]||'INDETERMINADO';
+}
+function meuGiroEstadoOperacionalAtual_(id) {
+  var sh=getSpreadsheet_().getSheetByName(SHEETS.LISTA_DESAFIOS||'ListaDesafios');
+  if(!sh)throw new Error('Catálogo indisponível para confirmar estado operacional.');
+  return meuGiroEstadoOperacional_(meuGiroMapaEstadoOperacional_(sh.getDataRange().getValues()),id);
+}
+function meuGiroVinculoProtegido_(vinculo) {
+  return !!(vinculo&&vinculo.estado_operacional&&vinculo.estado_operacional!=='EM_OPERACAO');
+}
+
 function obterVinculosDesafioUsuario_(idDgmb) {
   if (typeof painelMG_incrementarAuditoriaCarregamentoInicial_ === 'function') {
     painelMG_incrementarAuditoriaCarregamentoInicial_('obterVinculosDesafioUsuario_chamadas');
@@ -1256,6 +1286,7 @@ function obterVinculosDesafioUsuario_(idDgmb) {
       status_usuario_desafio: statusUsuarioDesafio,
       status_pagamento: statusPagamento,
       status_lista_desafios: statusLista,
+      estado_operacional: meuGiroEstadoOperacional_(contextoLista.estadoOperacional,idDesafio),
       status_validacao_certificado: statusValidacaoCertificado,
       apto: apto,
       periodo_inicio: periodo.inicio || '',
@@ -2052,10 +2083,11 @@ function atualizarMeuGiroResumoComLockAdquirido_(idDgmb, opcoes) {
     var chave = meuGiroResumoBuildChave_(id, vinculo.id_desafio, vinculo.id_item_estoque, metaArredondada, idxInscricaoResumo > -1 ? idInscricao : '');
     var inicio = normalizarDataISO_(vinculo.periodo_inicio);
     var fim = normalizarDataISO_(vinculo.periodo_fim);
+    var protegido = !!vinculo.estado_operacional && vinculo.estado_operacional !== 'EM_OPERACAO';
     var apto = !!vinculo.apto && !!inicio && !!fim && !!vinculo.id_desafio;
     var distancia = 0;
 
-    if (apto) {
+    if (apto && !protegido) {
       for (var r = 0; r < registros.length; r++) {
         var reg = registros[r];
         if (meuGiroAtividadeNoVinculo_(reg, vinculo)) {
@@ -2070,7 +2102,7 @@ function atualizarMeuGiroResumoComLockAdquirido_(idDgmb, opcoes) {
     var status = calcularStatusMeuGiroPorPercentual_(percentualArredondado);
     var numeroLinha = linhasPorChave[chave] || 0;
 
-    if (!numeroLinha && idxInscricaoResumo > -1 && idInscricao) {
+    if (!protegido && !numeroLinha && idxInscricaoResumo > -1 && idInscricao) {
       var chaveLegadaVinculo = meuGiroResumoBuildChave_(
         id,
         vinculo.id_desafio,
@@ -2085,12 +2117,27 @@ function atualizarMeuGiroResumoComLockAdquirido_(idDgmb, opcoes) {
     }
 
     var rowAtual = numeroLinha ? (valoresResumo[numeroLinha - 1] || []) : [];
-    var houveMudanca = !numeroLinha ||
+    if(protegido){
+      // Não recalcular, criar, migrar ou escolher arbitrariamente resumo histórico.
+      if(!idInscricao||idxInscricaoResumo<0||quantidadeLinhasPorChave[chave]!==1||
+        normalizeText_(rowAtual[idxInscricaoResumo])!==idInscricao||normalizeText_(rowAtual[idxId])!==id||
+        normalizeText_(rowAtual[idxDesafio])!==normalizeText_(vinculo.id_desafio)||
+        normalizeText_(rowAtual[idxItem])!==normalizeText_(vinculo.id_item_estoque)||
+        [idxMetaResumo,idxDistanciaResumo,idxPercentualResumo,idxStatusResumo].some(function(i){return i<0||String(rowAtual[i]==null?'':rowAtual[i]).trim()==='';})){
+        logMeuGiroDiagnostico_('Resumo histórico indisponível ou ambíguo; nenhuma gravação.',{id_inscricao:idInscricao,id_desafio:vinculo.id_desafio});
+        continue;
+      }
+      metaArredondada=parseLocalizedNumber_(rowAtual[idxMetaResumo]);
+      distanciaArredondada=parseLocalizedNumber_(rowAtual[idxDistanciaResumo]);
+      percentualArredondado=parseLocalizedNumber_(rowAtual[idxPercentualResumo]);
+      status=normalizeText_(rowAtual[idxStatusResumo]);
+    }
+    var houveMudanca = !protegido && (!numeroLinha ||
       (idxInscricaoResumo > -1 && normalizeText_(rowAtual[idxInscricaoResumo]) !== idInscricao) ||
       parseLocalizedNumber_(rowAtual[idxMetaResumo]) !== metaArredondada ||
       parseLocalizedNumber_(rowAtual[idxDistanciaResumo]) !== distanciaArredondada ||
       parseLocalizedNumber_(rowAtual[idxPercentualResumo]) !== percentualArredondado ||
-      normalizeText_(rowAtual[idxStatusResumo]) !== status;
+      normalizeText_(rowAtual[idxStatusResumo]) !== status);
 
     if (houveMudanca) {
       var linha = [];
