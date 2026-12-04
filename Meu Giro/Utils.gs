@@ -1699,7 +1699,7 @@ function buildPeriodosDgmbDesafiosPorChave_(cacheDesafios, idDgmb, contextoLista
     });
     var aptoBase = validacao.valida && !inscricaoTemBloqueioMinimo_(statusUsuarioDesafio);
     var apto = ehNormal ? aptoBase && !!idDesafio && meta > 0 : aptoBase;
-    if (idInscricao && apto) periodos.inscricoesAptas[idInscricao] = true;
+    if (idInscricao && apto && meuGiroEstadoOperacional_(contextoLista.estadoOperacional,idDesafio)==='EM_OPERACAO') periodos.inscricoesAptas[idInscricao] = true;
 
     if (chave) {
       if (periodoTexto && !periodos.byResumoKey[chave]) periodos.byResumoKey[chave] = periodoTexto;
@@ -1816,7 +1816,7 @@ function obterMeuGiroResumoAtualizadoLeve_(idDgmb, opcoes) {
         var resumoSobLock = shResumo.getDataRange().getValues();
         if (meuGiroResumoPossuiInscricaoAusente_(resumoSobLock, idxId, idxInscricaoResumo, id, periodosDgmbDesafios.inscricoesAptas)) {
           atualizarMeuGiroResumoComLockAdquirido_(id);
-          return obterMeuGiroResumoAtualizadoLeve_(id);
+          return obterMeuGiroResumoAtualizadoLeve_(id, { reconciliar: false });
         }
         valoresResumo = resumoSobLock;
       } finally {
