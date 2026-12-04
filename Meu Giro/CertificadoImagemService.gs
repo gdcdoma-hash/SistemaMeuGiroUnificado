@@ -1,8 +1,16 @@
 function gerarCertificadoImagem_(contexto) {
   var ctx = contexto || {};
-  if(ctx.estado_operacional && ctx.estado_operacional!=='EM_OPERACAO')return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Emissão de imagem bloqueada para desafio protegido.'};
+  var protegido=ctx.estado_operacional && ctx.estado_operacional!=='EM_OPERACAO';
   var dadosVisuais = certificadoBuscarDadosVisuais_(ctx);
-  var pastaDestino = certificadoGetOuCriarPastaDesafio_(ctx.id_desafio);
+  // Consulta histórica não cria pasta nem altera permissões do arquivo existente.
+  var pastaDestino;
+  if(protegido){
+    var pastaBase=DriveApp.getFolderById(dgmbMeuGiroCertificadosFolderId_());
+    var pastas=pastaBase.getFoldersByName('ID_DESAFIO_'+String(ctx.id_desafio||'sem-id').trim());
+    if(!pastas.hasNext())return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Imagem histórica não localizada.'};
+    pastaDestino=pastas.next();
+    if(pastas.hasNext())return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Pasta histórica ambígua.'};
+  }else pastaDestino = certificadoGetOuCriarPastaDesafio_(ctx.id_desafio);
   var nomeArquivoPartes = [
     'certificado_imagem',
     ctx.id_dgmb || 'sem-id',
@@ -13,7 +21,7 @@ function gerarCertificadoImagem_(contexto) {
 
   var arquivoExistente = certificadoBuscarArquivoExistente_(pastaDestino, nomeArquivo);
   if (arquivoExistente) {
-    arquivoExistente.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    if(!protegido)arquivoExistente.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     var urlPublicaExistente = montarUrlPublicaImagemCertificado_(arquivoExistente.getId());
     return {
       ok: true,
@@ -24,6 +32,7 @@ function gerarCertificadoImagem_(contexto) {
     };
   }
 
+  if(protegido)return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Emissão de imagem bloqueada para desafio protegido.'};
   var templatePadraoId = String(dgmbMeuGiroCertificadoTemplateId_() || '').trim();
   if (!templatePadraoId) {
     return {
