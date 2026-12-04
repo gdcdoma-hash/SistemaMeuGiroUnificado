@@ -26,6 +26,10 @@ function substituirMeuGiroResumoPorRebuildTesteComLockAdquirido_() {
   var nomeOrigem = 'MEU_GIRO_RESUMO_REBUILD_TESTE';
   var nomeDestino = SHEETS.MEU_GIRO_RESUMO || 'MEU_GIRO_RESUMO';
   var ss = getSpreadsheet_();
+  var catalogo=ss.getSheetByName(SHEETS.LISTA_DESAFIOS||'ListaDesafios');
+  if(!catalogo)throw new Error('Corte abortado: catálogo não disponível.');
+  var mapaOperacional=meuGiroMapaEstadoOperacional_(catalogo.getDataRange().getValues());
+  if(mapaOperacional.configurado)throw new Error('Corte integral desabilitado quando Estado_Operacional está configurado. Preserve o histórico por inscrição.');
   var origem = ss.getSheetByName(nomeOrigem);
   var destino = ss.getSheetByName(nomeDestino);
 
