@@ -14,4 +14,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/fechamento_operacional_integracao.test.js tests/atividade_compartilhada_janelas_multimes.test.js tests/modalidade_esportiva_isolamento.test.js tests/certificado_emitido_preservacao_sem_reemissao.test.js tests/certificado_status_somente_leitura.test.js tests/meu_giro_resumo_chave_legada.test.js
+      - run: node --test tests/historico_inscricao_fotografia.test.js tests/ultima_atividade_painel.test.js tests/painel_login_resumo_leve.test.js tests/fechamento_operacional_integracao.test.js tests/atividade_compartilhada_janelas_multimes.test.js tests/modalidade_esportiva_isolamento.test.js tests/certificado_emitido_preservacao_sem_reemissao.test.js tests/certificado_status_somente_leitura.test.js tests/meu_giro_resumo_chave_legada.test.js
