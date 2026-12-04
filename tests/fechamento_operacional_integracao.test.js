@@ -69,4 +69,19 @@ test('compilação dos serviços e proteções administrativas',()=>{
  assert.match(read('AdminCertificadoService.gs'),/meuGiroEstadoOperacionalAtual_\(desafioConfirmado\)!=='EM_OPERACAO'/);
  assert.match(cert,/meuGiroEstadoOperacionalAtual_\(ctx.id_desafio\)!=='EM_OPERACAO'/);
  assert.match(read('CertificadoImagemService.gs'),/ctx.estado_operacional !== 'EM_OPERACAO'|ctx.estado_operacional!=='EM_OPERACAO'/);
+ assert.match(read('CorteControladoMeuGiroResumo.gs'),/if\(mapaOperacional.configurado\)throw/);
+});
+
+test('imagem histórica só consulta pasta e arquivo existentes, sem criação ou mudança de compartilhamento',()=>{
+ const source=read('CertificadoImagemService.gs');let writes=0,exists=true,folderExists=true;
+ const deps={certificadoBuscarDadosVisuais_:()=>({nome_participante:'Teste'}),DriveApp:{getFolderById:()=>({getFoldersByName:()=>({hasNext:()=>folderExists,next:()=>{folderExists=false;return{}}})})},dgmbMeuGiroCertificadosFolderId_:()=> 'base',certificadoGetOuCriarPastaDesafio_:()=>{writes++;throw Error('escrita')},certificadoBuscarArquivoExistente_:()=>exists?{getId:()=> 'img',setSharing:()=>{writes++}}:null,montarUrlPublicaImagemCertificado_:v=>v,montarUrlDownloadImagemCertificado_:v=>v,montarLinkWhatsAppCertificado_:()=> 'link',dgmbMeuGiroCertificadoTemplateId_:()=>{writes++;throw Error('geração')}};
+ const fn=new Function(...Object.keys(deps),extract(source,'gerarCertificadoImagem_')+'\nreturn gerarCertificadoImagem_')(...Object.values(deps));
+ const ctx={id_desafio:'D1',id_inscricao:'I1',id_dgmb:'A1',estado_operacional:'ARQUIVADO'};
+ assert.equal(fn(ctx).reused,true);folderExists=true;exists=false;assert.equal(fn(ctx).code,'DESAFIO_PROTEGIDO');
+ assert.equal(fn(ctx).code,'DESAFIO_PROTEGIDO');assert.equal(writes,0);
+});
+test('reconciliação leve não tenta criar resumo arquivado ausente nem repetir recursivamente',()=>{
+ assert.match(utils,/idInscricao && apto && meuGiroEstadoOperacional_\(contextoLista.estadoOperacional,idDesafio\)==='EM_OPERACAO'/);
+ const s=extract(utils,'obterMeuGiroResumoAtualizadoLeve_');
+ assert.doesNotMatch(s,/return obterMeuGiroResumoAtualizadoLeve_\(id\);/);
 });
