@@ -146,6 +146,9 @@ function meuGiroHistoricoGravarFixture_(idDesafio,hashEsperado,operacao){
       throw new Error('Fotografia já existente; não sobrescrever. Conciliação obrigatória.');
     }
     if(coord.meuGiro!=='')throw new Error('Captura anterior pendente de conciliação.');
+    // Recarregar caches locais: uma prévia anterior pode ter lido dados antes do lock.
+    if(typeof DGMB_DESAFIOS_CACHE_EXECUCAO_!=='undefined')DGMB_DESAFIOS_CACHE_EXECUCAO_=null;
+    if(typeof LISTA_DESAFIOS_CACHE_EXECUCAO_!=='undefined')LISTA_DESAFIOS_CACHE_EXECUCAO_=null;
     var plano=meuGiroHistoricoPlanejar_(ss,id);
     if(!plano.pronto||plano.hashLote!==hashEsperado)throw new Error('Fotografia alterada ou pendente; confira novamente.');
     var data=new Date().toISOString();
@@ -192,4 +195,17 @@ function meuGiroHistoricoAplicarPainel_(itens,idDgmb){
     }
     return d;
   });
+}
+
+// Entrada privada de teste no editor DEV: revalidação sob lock no gravador.
+function meuGiroHistoricoPrepararFixtureEditor_(){
+  var id=normalizeText_(PropertiesService.getScriptProperties().getProperty('DGMB_LAB_FECHAMENTO_TESTE_ID'));
+  if(!meuGiroCoordenacaoFixture_(id))throw new Error('Fixture DEV não autorizada.');
+  var ss=getSpreadsheet_(),r=meuGiroCoordenacaoLer_(ss,id);
+  if(!r||r.portal!=='PREPARANDO')throw new Error('Preparação do Portal ausente.');
+  if(r.meuGiro==='PRONTO')return meuGiroHistoricoGravarFixture_(id,r.hashLote,r.operacao);
+  if(r.meuGiro!=='')throw new Error('Captura pendente de conciliação.');
+  var plano=meuGiroHistoricoPlanejar_(ss,id);
+  if(!plano.pronto)return {status:'PENDENTE',pendencias:plano.pendencias};
+  return meuGiroHistoricoGravarFixture_(id,plano.hashLote,r.operacao);
 }
