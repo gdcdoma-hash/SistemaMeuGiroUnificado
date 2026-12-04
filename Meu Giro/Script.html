@@ -2986,6 +2986,7 @@ function renderConquistaDetalheAtividadesV2_(desafio) {
   var lista = Array.isArray(filtradas) ? filtradas : (filtradas.items || []);
   box.innerHTML = '';
   if (!lista.length) {
+    if(filtradas&&filtradas.erro_periodo){box.textContent=filtradas.mensagem;return;}
     box.innerHTML = '<div class="atividade atividade-empty"><strong>Nenhuma atividade encontrada.</strong><p>Não há atividades registradas no período deste desafio.</p></div>';
     return;
   }
@@ -3226,6 +3227,10 @@ function filtrarAtividadesPorPeriodoDesafio(atividades, desafio) {
   var fim = String(desafio && desafio.periodo_fim || '').trim();
 
   if (!desafio) return lista;
+  if(desafio.estado_operacional&&desafio.estado_operacional!=='EM_OPERACAO'){
+    if(desafio.historico_atividades_disponivel===true&&Array.isArray(desafio.historico_atividades))return {items:desafio.historico_atividades.slice(),erro_periodo:false,mensagem:'Atividades consolidadas no fechamento.'};
+    return {items:[],erro_periodo:true,mensagem:'Histórico de atividades ainda não confirmado. Consulte a organização.'};
+  }
 
   if (!inicio || !fim) {
     return {
@@ -3342,6 +3347,7 @@ function montarPainelContextual(basePainel, desafio) {
     posicao_ranking: posicaoRanking,
     total_participantes: totalParticipantes,
     atividades: Array.isArray(atividadesFiltradas) ? atividadesFiltradas : atividadesFiltradas.items,
+    atividades_historicas: !!(desafioAtual&&desafioAtual.estado_operacional&&desafioAtual.estado_operacional!=='EM_OPERACAO'),
     atividades_erro_periodo: !!(atividadesFiltradas && atividadesFiltradas.erro_periodo),
     atividades_mensagem: (atividadesFiltradas && atividadesFiltradas.mensagem) || ''
   };
@@ -3450,8 +3456,8 @@ function obterUltimaAtividadePainel_(atividades) {
 }
 
 function obterAtividadesReaisUltimaPainel_(contexto, painel) {
-  var atividadesPainel = painel && Array.isArray(painel.atividades) ? painel.atividades : [];
-  if (atividadesPainel.length) return atividadesPainel;
+  if(painel && Array.isArray(painel.atividades))return painel.atividades;
+  if(contexto && contexto.atividades_historicas)return [];
 
   var atividadesContexto = contexto && Array.isArray(contexto.atividades) ? contexto.atividades : [];
   return atividadesContexto;

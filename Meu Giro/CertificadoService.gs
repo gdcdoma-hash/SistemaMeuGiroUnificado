@@ -1,5 +1,7 @@
 
 function gerarOuObterCertificadoDesafio(payload) {
+  var lock=typeof LockService!=='undefined'?LockService.getScriptLock():null;
+  if(lock)lock.waitLock(30000);
   try {
     var contexto = certificadoBuscarContextoDesafio_(payload || {});
 
@@ -64,6 +66,7 @@ function gerarOuObterCertificadoDesafio(payload) {
       };
     }
 
+    if((typeof meuGiroCoordenacaoBloqueia_==='function'&&meuGiroCoordenacaoBloqueia_(contexto.id_desafio,true))||(contexto.estado_operacional && contexto.estado_operacional!=='EM_OPERACAO'))return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Desafio protegido. Somente consulta de certificado já emitido.'};
     var gerado = gerarCertificadoDesafio_(contexto);
     if (!gerado || gerado.ok === false) {
       return gerado || {
@@ -89,7 +92,7 @@ function gerarOuObterCertificadoDesafio(payload) {
       code: 'CERTIFICADO_ERROR',
       msg: err && err.message ? err.message : 'Erro interno ao gerar certificado.'
     };
-  }
+  } finally { if(lock){try{SpreadsheetApp.flush();}finally{lock.releaseLock();}} }
 }
 
 function certificadoMontarExtrasImagem_(contexto) {
@@ -391,6 +394,7 @@ function certificadoSalvarLinkPlanilha_(ctx, url) {
 
   var identidadeAtual = certificadoRevalidarLinhaInscricao_(sh, ctx);
   if (!identidadeAtual.ok) return identidadeAtual;
+  if((typeof meuGiroCoordenacaoBloqueia_==='function'&&meuGiroCoordenacaoBloqueia_(ctx.id_desafio,true))||meuGiroEstadoOperacionalAtual_(ctx.id_desafio)!=='EM_OPERACAO')return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Gravação de certificado bloqueada para desafio protegido.'};
 
   var range = sh.getRange(ctx.rowNumber, ctx.idx_link_certificado + 1);
   var atual = String(range.getValue() || '').trim();
@@ -708,6 +712,7 @@ function certificadoBuscarContextoDesafio_(payload) {
     id_dgmb: rowId,
     id_desafio: rowDesafio,
     id_item_estoque: rowItem,
+    estado_operacional: meuGiroEstadoOperacionalAtual_(rowDesafio),
     status_apuracao: statusApuracao,
     meta_atingida: metaAtingida,
     status_usuario_desafio: statusUsuarioDesafio,

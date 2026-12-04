@@ -1,0 +1,109 @@
+name: Auditoria somente leitura editores GAS
+on:
+  push:
+    branches:
+      - feat/protecao-historico-portal-20261204
+    paths:
+      - '.github/workflows/auditoria-editores-fechamento-readonly.yml'
+permissions:
+  contents: read
+jobs:
+  auditoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Autenticar somente para leitura do código
+        shell: bash
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -eu
+          if [ -z "$CLASPRC_JSON" ]; then echo 'AUDITORIA_CREDENCIAL_AUSENTE'; exit 1; fi
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Inventariar editores sem modificar nenhum ambiente
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AUDIT_ROOT="$GITHUB_WORKSPACE"
+          export AUDIT_RUNTIME="Meu Giro"
+          export AUDIT_LAB="1N-10MQMYaq_91O75W_TFF837vPR6KfSDpJwVQJNS7776IwGo56NuppzG"
+          export AUDIT_PROD="1gCtXj8xlNLhQi6XSJhQF7c8bxgvVvMuq3-ZmZ4_BIGoubMUs09D8VKY2"
+          export AUDIT_BASE_LAB="main"
+          export AUDIT_BASE_PROD="main"
+          python3 - <<'PY'
+          import os, pathlib, subprocess, tempfile, json, hashlib, re, collections
+          root=pathlib.Path(os.environ['AUDIT_ROOT'])
+          runtime=os.environ['AUDIT_RUNTIME']
+          def norm(name):
+              p=pathlib.PurePosixPath(name)
+              if p.name=='appsscript.json': return str(p)
+              if p.suffix=='.js': return str(p.with_suffix('.gs'))
+              if p.suffix in ('.gs','.html'): return str(p)
+              return None
+          def digest(b): return hashlib.sha256(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n').rstrip(b'\n')).hexdigest()
+          def git(*args): return subprocess.check_output(['git','-C',str(root),*args])
+          def inventory(ref):
+              out={}
+              for path in git('ls-tree','-r','--name-only',ref).decode().splitlines():
+                  p=pathlib.PurePosixPath(path)
+                  if runtime=='.':
+                      if len(p.parts)!=1: continue
+                      relative=path
+                  else:
+                      if not path.startswith(runtime+'/'): continue
+                      relative=path[len(runtime)+1:]
+                  k=norm(relative)
+                  if k:
+                      if k in out: raise RuntimeError('Runtime Git duplicado: '+k)
+                      out[k]=digest(git('show',ref+':'+path))
+              return out
+          feature=inventory('HEAD')
+          failed=False
+          for label,ref in [('LAB',os.environ['AUDIT_BASE_LAB']),('PROD',os.environ['AUDIT_BASE_PROD'])]:
+              base=inventory('origin/'+ref)
+              with tempfile.TemporaryDirectory(prefix='gas-readonly-') as t:
+                  d=pathlib.Path(t)
+                  (d/'.clasp.json').write_text(json.dumps({'scriptId':os.environ['AUDIT_'+label],'rootDir':'.'}))
+                  proc=subprocess.run(['clasp','pull'],cwd=d,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+                  if proc.returncode:
+                      reason='PERMISSAO_403' if re.search(rb'403|forbidden|permission',proc.stdout,re.I) else 'CREDENCIAL' if re.search(rb'401|invalid_grant|unauthorized',proc.stdout,re.I) else 'PULL_FALHOU'
+                      print('AUDIT '+label+' '+reason,flush=True);failed=True;continue
+                  remote={}
+                  for path in d.rglob('*'):
+                      if not path.is_file(): continue
+                      k=norm(path.relative_to(d).as_posix())
+                      if k:
+                          if k in remote: raise RuntimeError('Runtime remoto duplicado: '+k)
+                          remote[k]=digest(path.read_bytes())
+                  if 'appsscript.json' not in remote or len(remote)<5:
+                      print('AUDIT '+label+' INCOMPLETO',flush=True);failed=True;continue
+                  dep=subprocess.run(['clasp','deployments'],cwd=d,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+                  versoes=sorted(set(re.findall(rb'@([0-9]+)',dep.stdout))) if dep.returncode==0 else []
+                  print('AUDIT '+label+' BASE='+ref+' ARQUIVOS='+str(len(remote))+' VERSOES='+','.join(v.decode() for v in versoes),flush=True)
+                  counts=collections.Counter()
+                  for k in sorted(set(remote)|set(base)|set(feature)):
+                      b=base.get(k);f=feature.get(k);r=remote.get(k)
+                      if r==b==f: tag='IGUAL'
+                      elif r==f: tag='IGUAL_FEATURE'
+                      elif r==b: tag='BASE_SEM_PATCH'
+                      elif r is None: tag='AUSENTE_EDITOR'
+                      elif b is None and f is None: tag='SO_EDITOR'
+                      else: tag='DIVERGENTE_EDITOR'
+                      counts[tag]+=1
+                      if tag!='IGUAL':
+                          print('FILE '+label+' '+tag+' '+k)
+                  print('RESUMO '+label+' '+json.dumps(dict(counts),sort_keys=True),flush=True)
+          if failed: raise SystemExit(1)
+          PY
+      - name: Limpar credencial local
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"

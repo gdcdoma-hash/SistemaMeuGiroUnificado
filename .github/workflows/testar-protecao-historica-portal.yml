@@ -1,0 +1,17 @@
+name: Teste isolado proteção histórica Portal Meu Giro
+on:
+  push:
+    branches:
+      - feat/protecao-historico-portal-20261204
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/ranking_periodo_modalidade.test.js tests/ranking_periodo_precedencia.test.js tests/historico_inscricao_fotografia.test.js tests/ultima_atividade_painel.test.js tests/painel_login_resumo_leve.test.js tests/fechamento_operacional_integracao.test.js tests/atividade_compartilhada_janelas_multimes.test.js tests/modalidade_esportiva_isolamento.test.js tests/certificado_emitido_preservacao_sem_reemissao.test.js tests/certificado_status_somente_leitura.test.js tests/meu_giro_resumo_chave_legada.test.js

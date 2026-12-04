@@ -67,8 +67,8 @@ assert.match(
 );
 assert.match(
   sourceHelper,
-  /if \(atividadesPainel\.length\) return atividadesPainel;/,
-  'helper deve priorizar currentPainel.atividades quando houver atividades reais'
+  /if\(painel && Array\.isArray\(painel\.atividades\)\)return painel\.atividades;/,
+  'helper deve priorizar a lista pessoal mesmo quando vazia'
 );
 assert.match(
   sourceHelper,
@@ -92,3 +92,9 @@ assert.match(
 );
 
 console.log('OK: última atividade do painel usa atividades reais, campos compatíveis e maior data.');
+
+const fonte = new Function(sourceHelper + '\nreturn obterAtividadesReaisUltimaPainel_;')();
+const historico = [{data:'2026-11-15',km:100}];
+assert.deepStrictEqual(fonte({atividades_historicas:true,atividades:historico},{atividades:[]}),[]);
+assert.deepStrictEqual(fonte({atividades_historicas:true,atividades:historico},{}),[]);
+assert.deepStrictEqual(fonte({atividades:historico},{}),historico);

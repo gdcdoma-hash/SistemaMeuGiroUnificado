@@ -66,7 +66,9 @@ test('regra de pontuação, gravação e histórico estão conectados às modali
   assert.match(painel, /modalidade_esportiva: meuGiroModalidadeRegistro_\(row\)/);
   assert.match(ui, /registrarAtividade\(idDgmb, data, km, !!forcarDuplicidade, meuGiroModalidadeFormularioAtividade_\(\)\)/);
   assert.match(ui, /modos\.CAMINHADA_CORRIDA/);
-  assert.match(ui, /var chaveFoco = String/);
+  assert.match(ui, /var chaveFocoBackend = getDesafioKey\(painel && painel\.desafio_em_foco\)/);
+  assert.match(ui, /var chaveFocoVisual = getDesafioKey\(desafio\)/);
+  assert.match(ui, /chaveFocoBackend === chaveFocoVisual/);
   assert.match(formulario, /id="modalidade-atividade"/);
 });
 

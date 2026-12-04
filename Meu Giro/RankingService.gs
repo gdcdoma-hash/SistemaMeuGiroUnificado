@@ -15,6 +15,14 @@ function getRanking(idDgmb, idDesafio, idItemEstoque, idInscricao) {
       return { ok: false, data: [], total: 0, msg: 'ID do usuário não informado.', diagnosticos: diagnosticos };
     }
 
+    // Consulta protegida por inscrição antes de qualquer recomposição do ranking.
+    if(desafioSolicitado && typeof meuGiroEstadoOperacionalAtual_==='function'){
+      var estadoSolicitado=meuGiroEstadoOperacionalAtual_(desafioSolicitado);
+      if(estadoSolicitado!=='EM_OPERACAO'){
+        var congelado=estadoSolicitado!=='INDETERMINADO'&&inscricaoSolicitada&&meuGiroHistoricoRankingConsultar_(idUsuario,desafioSolicitado,inscricaoSolicitada,itemSolicitado);
+        return congelado||{ok:false,data:[],total:0,code:'RANKING_HISTORICO_INDISPONIVEL',msg:'Classificação histórica não confirmada. Consulte a organização.'};
+      }
+    }
     var pessoas = getAllObjects_(SHEETS.PESSOAS) || [];
     var resumo = getAllObjects_(SHEETS.MEU_GIRO_RESUMO) || [];
 
@@ -94,6 +102,14 @@ function getRanking(idDgmb, idDesafio, idItemEstoque, idInscricao) {
       };
     }
 
+    if(typeof meuGiroEstadoOperacionalAtual_==='function' && (!desafioSolicitado||desafioSolicitado!==desafioPrincipal)){
+      if(desafioSolicitado&&desafioSolicitado!==desafioPrincipal)return {ok:false,data:[],total:0,msg:'Desafio divergente da inscrição.'};
+      var estadoReal=meuGiroEstadoOperacionalAtual_(desafioPrincipal);
+      if(estadoReal!=='EM_OPERACAO'){
+        var historico=estadoReal!=='INDETERMINADO'&&inscricaoSolicitada&&meuGiroHistoricoRankingConsultar_(idUsuario,desafioPrincipal,inscricaoSolicitada,itemSolicitado);
+        return historico||{ok:false,data:[],total:0,code:'RANKING_HISTORICO_INDISPONIVEL',msg:'Classificação histórica não confirmada. Consulte a organização.'};
+      }
+    }
     var pessoasMap = rankingMG_buildPessoasMap_(pessoas);
     var selecao;
 
