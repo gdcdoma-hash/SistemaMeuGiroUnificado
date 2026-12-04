@@ -2083,7 +2083,8 @@ function atualizarMeuGiroResumoComLockAdquirido_(idDgmb, opcoes) {
     var chave = meuGiroResumoBuildChave_(id, vinculo.id_desafio, vinculo.id_item_estoque, metaArredondada, idxInscricaoResumo > -1 ? idInscricao : '');
     var inicio = normalizarDataISO_(vinculo.periodo_inicio);
     var fim = normalizarDataISO_(vinculo.periodo_fim);
-    var protegido = !!vinculo.estado_operacional && vinculo.estado_operacional !== 'EM_OPERACAO';
+    var protegido = (!!vinculo.estado_operacional && vinculo.estado_operacional !== 'EM_OPERACAO')||
+      (typeof meuGiroCoordenacaoBloqueia_==='function'&&meuGiroCoordenacaoBloqueia_(vinculo.id_desafio,false));
     var apto = !!vinculo.apto && !!inicio && !!fim && !!vinculo.id_desafio;
     var distancia = 0;
 
