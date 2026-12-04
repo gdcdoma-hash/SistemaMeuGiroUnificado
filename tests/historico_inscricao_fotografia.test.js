@@ -97,7 +97,13 @@ test('coordenação exige operação, bloqueia gravações depois de aceite e n�
  e.ctx.meuGiroHistoricoGravarFixture_('D1',p.hashLote,'OP1');
  assert.equal(e.coord[1][3],'PRONTO');assert.equal(e.coord[1][4],p.hashLote);assert.equal(e.ctx.meuGiroCoordenacaoBloqueia_('D1',false),true);
  assert.equal(e.ctx.meuGiroCoordenacaoBloqueia_('D2',false),false);
+ e.setFixture(false);assert.equal(e.ctx.meuGiroCoordenacaoBloqueia_('D1',false),true);
  const f=env();f.setFixture(true);f.coord[1][3]='CAPTURANDO';
  assert.throws(()=>f.ctx.meuGiroHistoricoGravarFixture_('D1',p.hashLote,'OP1'),/conciliação/);
  assert.equal(f.ctx.meuGiroCoordenacaoBloqueia_('D1',false),true);assert.equal(f.writes(),0);
+});
+
+test('entrada privada de editor usa operação persistida e repete sem sobrescrever',()=>{
+ const e=env();e.setFixture(true);const r=e.ctx.meuGiroHistoricoPrepararFixtureEditor_();assert.equal(r.status,'OK');assert.equal(e.coord[1][3],'PRONTO');
+ assert.equal(e.ctx.meuGiroHistoricoPrepararFixtureEditor_().reutilizada,true);assert.equal(e.writes(),1);
 });
