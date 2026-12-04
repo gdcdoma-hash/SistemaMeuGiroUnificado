@@ -28,16 +28,14 @@ function meuGiroHistoricoMontar_(vinculo,resumo,registros,realizadoInscricao){
   var status=normalizeText_(r.status_apuracao).toUpperCase();
   if(!status||meuGiroHistoricoRound1_(meuGiroHistoricoNumero_(v.meta_km,'meta inscrição'))!==meta||
     meuGiroHistoricoRound1_(meuGiroHistoricoNumero_(realizadoInscricao,'distância inscrição'))!==distancia)throw new Error('Resumo e inscrição não conciliados.');
-  if(meuGiroHistoricoRound1_(meta>0?distancia/meta*100:0)!==percentual){
-    // O percentual canônico usa KM não arredondado; verificar abaixo com o total bruto.
-  }
+  var metaBruta=meuGiroHistoricoNumero_(v.meta_km,'meta inscrição');
   var modalidade=meuGiroModalidadeCanonica_(v.modalidade_esportiva);
   var atividades=(v.apto?(registros||[]).filter(function(a){return meuGiroAtividadeNoVinculo_(a,v);}):[]).map(function(a){
     return {data:normalizarDataISO_(a.data_atividade||a.data),km:meuGiroHistoricoNumero_(a.km,'atividade'),modalidade_esportiva:modalidade};
   }).sort(function(a,b){return a.data.localeCompare(b.data)||a.km-b.km;});
   var bruto=atividades.reduce(function(s,a){return s+a.km;},0);
   if(meuGiroHistoricoRound1_(bruto)!==distancia||
-    meuGiroHistoricoRound1_(meta>0?bruto/meta*100:0)!==percentual||
+    meuGiroHistoricoRound1_(metaBruta>0?bruto/metaBruta*100:0)!==percentual||
     calcularStatusMeuGiroPorPercentual_(percentual)!==status)throw new Error('Atividades, distância e apuração não conciliadas.');
   return {versao:1,id_inscricao:id,id_dgmb:normalizeText_(v.id_dgmb),id_desafio:normalizeText_(v.id_desafio),
     id_item_estoque:normalizeText_(v.id_item_estoque),nome_desafio:normalizeText_(v.nome_desafio),
@@ -73,7 +71,8 @@ function meuGiroHistoricoPlanejar_(ss,idDesafio){
     var o={};campos.forEach(function(k,j){o[k]=row[indices[j]];});
     var chave=normalizeText_(o.id_inscricao);if(chave)(porInscricao[chave]||(porInscricao[chave]=[])).push(o);
   });
-  var valoresKm=sk.getDataRange().getValues(),vinculos=Object.create(null),atividades=Object.create(null);
+  var valoresKm=sk.getDataRange().getValues(),layoutKm=getRegistroKmColumnIndexes_(valoresKm),vinculos=Object.create(null),atividades=Object.create(null);
+  if(layoutKm.idxId<0||layoutKm.idxData<0||layoutKm.idxKm<0)throw new Error('Cabeçalhos de atividades indisponíveis.');
   var pendencias=[],fotografias=[];
   // Usar somente o mesmo cálculo canônico do resumo, sem arredondar atividade individual.
   alvos.forEach(function(alvo){
@@ -82,7 +81,7 @@ function meuGiroHistoricoPlanejar_(ss,idDesafio){
       if(!porInscricao[alvo.id]||porInscricao[alvo.id].length!==1)throw new Error('Resumo ausente ou duplicado.');
       if(!Object.prototype.hasOwnProperty.call(vinculos,alvo.atleta)){
         vinculos[alvo.atleta]=obterVinculosDesafioUsuario_(alvo.atleta)||[];
-        atividades[alvo.atleta]=obterRegistrosKmUsuario_(alvo.atleta,criarOpcoesRegistroKmReaproveitado_(alvo.atleta,valoresKm,null));
+        atividades[alvo.atleta]=obterRegistrosKmUsuario_(alvo.atleta,criarOpcoesRegistroKmReaproveitado_(alvo.atleta,valoresKm,layoutKm));
       }
       var vs=vinculos[alvo.atleta].filter(function(v){return normalizeText_(v.id_inscricao)===alvo.id&&normalizeText_(v.id_desafio)===id;});
       if(vs.length!==1)throw new Error('Vínculo esportivo não confirmado.');
@@ -139,7 +138,8 @@ function meuGiroHistoricoGravarFixture_(idDesafio,hashEsperado){
     if(sh.getLastRow()+linhas.length>sh.getMaxRows())throw new Error('Espaço insuficiente na aba histórica.');
     // Rejeitar IDs que seriam interpretados como fórmula na planilha.
     if(linhas.some(function(r){return r.slice(0,3).some(function(v){return /^[=+\-@]/.test(String(v));});}))throw new Error('Identidade incompatível com armazenamento seguro.');
-    sh.getRange(sh.getLastRow()+1,1,linhas.length,MG_HIST_HEADERS_.length).setValues(linhas);
+    var destino=sh.getRange(sh.getLastRow()+1,1,linhas.length,MG_HIST_HEADERS_.length);
+    destino.setNumberFormat('@');destino.setValues(linhas);
     SpreadsheetApp.flush();
     var salvo=meuGiroHistoricoConsulta_(ss,id);
     if(!salvo||salvo.lote!==plano.hashLote)throw new Error('Fotografia não confirmada. Não repetir antes de conciliar.');
