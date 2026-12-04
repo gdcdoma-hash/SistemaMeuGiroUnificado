@@ -92,7 +92,7 @@ function getPainelUsuario(idDgmb) {
     }
 
     var desafioData = desafio.data;
-    var desafiosConsolidados = (desafio.desafios || []).map(function(item) {
+    var desafiosConsolidados = meuGiroHistoricoAplicarPainel_(desafio.desafios || [],id).map(function(item) {
       var desafioPainel = {};
       Object.keys(item || {}).forEach(function(chave) {
         desafioPainel[chave] = item[chave];
@@ -374,7 +374,7 @@ function getPainelUsuarioPosSalvarLeve(idDgmb) {
 
     var desafioData = desafio.data;
     perfEtapaInicio = painelMG_perfNow_();
-    var desafiosConsolidados = (desafio.desafios || []).map(function(item) {
+    var desafiosConsolidados = meuGiroHistoricoAplicarPainel_(desafio.desafios || [],id).map(function(item) {
       var desafioPainel = {};
       Object.keys(item || {}).forEach(function(chave) {
         desafioPainel[chave] = item[chave];
@@ -1108,6 +1108,7 @@ function painelMG_isStatusAtivo_(status) {
 }
 
 function painelMG_isDesafioAtivoParaFoco_(desafio) {
+  if(desafio&&desafio.estado_operacional&&desafio.estado_operacional!=='EM_OPERACAO')return false;
   var item = desafio || {};
   var statusUsuario = painelMG_normalizarStatus_(item.status_usuario_desafio);
   var statusApuracao = painelMG_normalizarStatus_(item.status_apuracao);
