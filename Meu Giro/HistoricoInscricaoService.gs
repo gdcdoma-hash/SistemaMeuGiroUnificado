@@ -66,15 +66,17 @@ function meuGiroHistoricoPlanejar_(ss,idDesafio){
   var campos=['id_inscricao','id_dgmb','id_desafio','id_item_estoque','meta_km','distancia_realizada','percentual_concluido','status_apuracao'];
   var indices=campos.map(function(k){return getOptionalColumnIndex_(rm,[k]);});
   if(indices.some(function(i){return i<0;}))throw new Error('Cabeçalhos do resumo indisponíveis.');
-  var porInscricao=Object.create(null);
+  var porInscricao=Object.create(null),resumoObjetos=[];
   resumo.slice(1).forEach(function(row){
     var o={};campos.forEach(function(k,j){o[k]=row[indices[j]];});
+    resumoObjetos.push(o);
     var chave=normalizeText_(o.id_inscricao);if(chave)(porInscricao[chave]||(porInscricao[chave]=[])).push(o);
   });
   var valoresKm=sk.getDataRange().getValues(),layoutKm=getRegistroKmColumnIndexes_(valoresKm),vinculos=Object.create(null),atividades=Object.create(null);
   var mapaKm=buildHeaderMap_(valoresKm[0]||[]);
   if(getOptionalColumnIndex_(mapaKm,['id_dgmb'])<0||getOptionalColumnIndex_(mapaKm,['data_atividade','data atividade','data'])<0||getOptionalColumnIndex_(mapaKm,['km','distancia_km','distancia km'])<0)throw new Error('Cabeçalhos de atividades indisponíveis.');
   var pendencias=[],fotografias=[];
+  var ranking=meuGiroHistoricoRankingContexto_(ss,resumoObjetos,id);
   // Usar somente o mesmo cálculo canônico do resumo, sem arredondar atividade individual.
   alvos.forEach(function(alvo){
     try{
@@ -88,6 +90,7 @@ function meuGiroHistoricoPlanejar_(ss,idDesafio){
       if(vs.length!==1)throw new Error('Vínculo esportivo não confirmado.');
       if(!['CONCLUIDO','NAO_CONCLUIDO','DESISTENTE','CANCELADO','EXPIRADO'].includes(normalizeText_(vs[0].status_usuario_desafio).toUpperCase()))throw new Error('Situação administrativa pendente.');
       var foto=meuGiroHistoricoMontar_(vs[0],porInscricao[alvo.id][0],atividades[alvo.atleta],alvo.realizado);
+      foto.ranking=meuGiroHistoricoRankingMontar_(ranking,foto);
       var json=JSON.stringify(foto);if(json.length>45000)throw new Error('Histórico excede limite seguro por inscrição.');
       fotografias.push({id:alvo.id,atleta:alvo.atleta,json:json,hash:meuGiroHistoricoHash_(json)});
     }catch(e){pendencias.push({id_inscricao:alvo.id,motivo:String(e.message||e)});}
