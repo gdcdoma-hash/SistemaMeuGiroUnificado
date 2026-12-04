@@ -38,7 +38,7 @@ jobs:
           export AUDIT_LAB="1N-10MQMYaq_91O75W_TFF837vPR6KfSDpJwVQJNS7776IwGo56NuppzG"
           export AUDIT_BASE="main"
           python3 - <<'PY'
-          import os,pathlib,subprocess,tempfile,json,hashlib,collections
+          import os,pathlib,subprocess,tempfile,json,hashlib,collections,shutil
           root=pathlib.Path(os.environ['AUDIT_ROOT'])
           rt=os.environ['AUDIT_RUNTIME']
           def git(*args): return subprocess.check_output(['git','-C',str(root),*args])
@@ -60,12 +60,28 @@ jobs:
           changes=[(p,relative(p)) for p in git('diff','--name-only',base,'HEAD').decode().splitlines()]
           changes=[(p,r) for p,r in changes if r]
           counts=collections.Counter()
+          candidate=pathlib.Path(os.environ['RUNNER_TEMP'])/'gas-candidate'
+          if candidate.exists(): shutil.rmtree(candidate)
+          shutil.copytree(root,candidate,ignore=shutil.ignore_patterns('.git','.github','.clasp.json','node_modules'))
+          runtime=candidate if rt=='.' else candidate/rt
+          if (root/'node_modules').is_dir(): (candidate/'node_modules').symlink_to(root/'node_modules',target_is_directory=True)
           with tempfile.TemporaryDirectory(prefix='gas-preflight-') as t:
               d=pathlib.Path(t);remote=d/'remote';remote.mkdir()
               (remote/'.clasp.json').write_text(json.dumps({'scriptId':os.environ['AUDIT_LAB'],'rootDir':'.'}))
               p=subprocess.run(['clasp','pull'],cwd=remote,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
               if p.returncode:raise SystemExit('PREFLIGHT_PULL_FALHOU')
               if not (remote/'appsscript.json').is_file():raise SystemExit('PREFLIGHT_PULL_INCOMPLETO')
+              # Candidate preserves the editor, not the entire feature branch.
+              for p in list(runtime.glob('*')):
+                  if p.is_file() and (p.suffix in ('.gs','.html') or p.name=='appsscript.json'):p.unlink()
+              for p in remote.rglob('*'):
+                  if not p.is_file():continue
+                  relpath=p.relative_to(remote)
+                  if p.suffix=='.js':relpath=relpath.with_suffix('.gs')
+                  if relpath.suffix not in ('.gs','.html') and relpath.name!='appsscript.json':continue
+                  target=runtime/relpath;target.parent.mkdir(parents=True,exist_ok=True)
+                  if target.exists():raise SystemExit('PREFLIGHT_RUNTIME_DUPLICADO')
+                  target.write_bytes(p.read_bytes())
               print('PREFLIGHT BASE='+base+' TOTAL_PATCH='+str(len(changes)),flush=True)
               for path,rel in changes:
                   b=content(base,path);f=content('HEAD',path)
@@ -82,12 +98,27 @@ jobs:
                       a.write_bytes(r);bb.write_bytes(b);c.write_bytes(f)
                       merge=subprocess.run(['git','merge-file','-p',str(a),str(bb),str(c)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
                       tag='MERGE_3VIAS_LIMPO' if merge.returncode==0 else 'CONFLITO_MERGE'
+                  if tag in ('PATCH_DIRETO','NOVO_ARQUIVO','MERGE_3VIAS_LIMPO'):
+                      target=runtime/rel;target.parent.mkdir(parents=True,exist_ok=True)
+                      target.write_bytes(merge.stdout if tag=='MERGE_3VIAS_LIMPO' else f)
                   counts[tag]+=1
                   print('PATCH '+tag+' '+rel,flush=True)
               print('PREFLIGHT_RESUMO '+json.dumps(dict(counts),sort_keys=True),flush=True)
-              if any(k.startswith('CONFLITO') or k.startswith('EXCLUSAO') for k in counts):print('PREFLIGHT_RESULTADO=REVISAO_MANUAL',flush=True)
+              if any(k.startswith('CONFLITO') or k.startswith('EXCLUSAO') for k in counts):raise SystemExit('PREFLIGHT_RESULTADO=REVISAO_MANUAL')
               else:print('PREFLIGHT_RESULTADO=SEM_CONFLITO_TEXTUAL_NAO_HOMOLOGADO',flush=True)
           PY
       - name: Limpar credencial local
         if: always()
         run: rm -f "$HOME/.clasprc.json"
+      - name: Testar candidato em cópia temporária sem acesso ao GAS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/gas-candidate"
+          set +e
+          node --test tests/ranking_periodo_modalidade.test.js tests/ranking_periodo_precedencia.test.js tests/historico_inscricao_fotografia.test.js tests/ultima_atividade_painel.test.js tests/painel_login_resumo_leve.test.js tests/fechamento_operacional_integracao.test.js tests/atividade_compartilhada_janelas_multimes.test.js tests/modalidade_esportiva_isolamento.test.js tests/certificado_emitido_preservacao_sem_reemissao.test.js tests/certificado_status_somente_leitura.test.js tests/meu_giro_resumo_chave_legada.test.js > "$RUNNER_TEMP/candidate-tests.log" 2>&1
+          result=$?
+          set -e
+          grep -E '^# (tests|pass|fail|skipped) |^not ok [0-9]+ - ' "$RUNNER_TEMP/candidate-tests.log" || true
+          echo "CANDIDATE_TEST_EXIT=$result"
+          exit "$result"
