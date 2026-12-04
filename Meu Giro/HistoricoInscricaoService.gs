@@ -76,7 +76,12 @@ function meuGiroHistoricoPlanejar_(ss,idDesafio){
   var mapaKm=buildHeaderMap_(valoresKm[0]||[]);
   if(getOptionalColumnIndex_(mapaKm,['id_dgmb'])<0||getOptionalColumnIndex_(mapaKm,['data_atividade','data atividade','data'])<0||getOptionalColumnIndex_(mapaKm,['km','distancia_km','distancia km'])<0)throw new Error('Cabeçalhos de atividades indisponíveis.');
   var pendencias=[],fotografias=[];
-  var ranking=meuGiroHistoricoRankingContexto_(ss,resumoObjetos,id);
+  var ranking;
+  try{
+    var idsAlvo=Object.create(null);alvos.forEach(function(a){if(a.id)idsAlvo[a.id]=a.atleta;});
+    resumoObjetos.filter(function(r){return normalizeText_(r.id_desafio)===id;}).forEach(function(r){if(!idsAlvo[normalizeText_(r.id_inscricao)]||idsAlvo[normalizeText_(r.id_inscricao)]!==normalizeText_(r.id_dgmb))throw new Error('Resumo sem inscrição correspondente na edição.');});
+    ranking=meuGiroHistoricoRankingContexto_(ss,resumoObjetos,id);
+  }catch(e){return {id_desafio:id,total:alvos.length,pronto:false,pendencias:[{motivo:String(e.message||e)}],fotografias:[],hashLote:''};}
   // Usar somente o mesmo cálculo canônico do resumo, sem arredondar atividade individual.
   alvos.forEach(function(alvo){
     try{
@@ -124,17 +129,23 @@ function meuGiroHistoricoConsulta_(ss,desafio){
 }
 // Somente execução privada no editor DEV, com base e ID fictícios explicitamente autorizados.
 // Não é mecanismo de fechamento coordenado nem autoriza mudança de Estado_Operacional.
-function meuGiroHistoricoGravarFixture_(idDesafio,hashEsperado){
+function meuGiroHistoricoGravarFixture_(idDesafio,hashEsperado,operacao){
   var props=PropertiesService.getScriptProperties(),id=normalizeText_(idDesafio);
   if(String(ScriptApp.getScriptId())!=='1N-10MQMYaq_91O75W_TFF837vPR6KfSDpJwVQJNS7776IwGo56NuppzG'||
      dgmbMeuGiroSpreadsheetId_()!=='1ivfrue_toKUiopYq1Xlx4UR_yFrKHFpyIgVn19xqEUA'||
-     !id||props.getProperty('DGMB_LAB_FECHAMENTO_TESTE_ID')!==id||!hashEsperado)throw new Error('Gravação histórica restrita à fixture DEV autorizada.');
+     !id||props.getProperty('DGMB_LAB_FECHAMENTO_TESTE_ID')!==id||!hashEsperado||!operacao)throw new Error('Gravação histórica restrita à fixture DEV autorizada.');
   var lock=LockService.getScriptLock();lock.waitLock(30000);
   try{
     var ss=getSpreadsheet_(),sh=ss.getSheetByName(MG_HIST_ABA_);
     if(!sh)throw new Error('Aba histórica não configurada.');
+    var coord=meuGiroCoordenacaoLer_(ss,id);
+    if(!coord||coord.portal!=='PREPARANDO'||coord.operacao!==operacao)throw new Error('Preparação do Portal não confirmada.');
     var anterior=meuGiroHistoricoConsulta_(ss,id);
-    if(anterior)throw new Error('Fotografia já existente; não sobrescrever.');
+    if(anterior){
+      if(coord.meuGiro==='PRONTO'&&coord.hashLote===anterior.lote&&coord.total===anterior.total&&hashEsperado===anterior.lote)return {status:'OK',lote:anterior.lote,total:anterior.total,reutilizada:true};
+      throw new Error('Fotografia já existente; não sobrescrever. Conciliação obrigatória.');
+    }
+    if(coord.meuGiro!=='')throw new Error('Captura anterior pendente de conciliação.');
     var plano=meuGiroHistoricoPlanejar_(ss,id);
     if(!plano.pronto||plano.hashLote!==hashEsperado)throw new Error('Fotografia alterada ou pendente; confira novamente.');
     var data=new Date().toISOString();
@@ -142,11 +153,13 @@ function meuGiroHistoricoGravarFixture_(idDesafio,hashEsperado){
     if(sh.getLastRow()+linhas.length>sh.getMaxRows())throw new Error('Espaço insuficiente na aba histórica.');
     // Rejeitar IDs que seriam interpretados como fórmula na planilha.
     if(linhas.some(function(r){return r.slice(0,3).some(function(v){return /^[=+\-@]/.test(String(v));});}))throw new Error('Identidade incompatível com armazenamento seguro.');
+    meuGiroCoordenacaoCapturar_(ss,id,operacao);
     var destino=sh.getRange(sh.getLastRow()+1,1,linhas.length,MG_HIST_HEADERS_.length);
     destino.setNumberFormat('@');destino.setValues(linhas);
     SpreadsheetApp.flush();
     var salvo=meuGiroHistoricoConsulta_(ss,id);
     if(!salvo||salvo.lote!==plano.hashLote)throw new Error('Fotografia não confirmada. Não repetir antes de conciliar.');
+    meuGiroCoordenacaoAceitar_(ss,id,operacao,salvo);
     return {status:'OK',lote:salvo.lote,total:salvo.total};
   }finally{lock.releaseLock();}
 }
