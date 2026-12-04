@@ -146,3 +146,33 @@ function meuGiroHistoricoGravarFixture_(idDesafio,hashEsperado){
     return {status:'OK',lote:salvo.lote,total:salvo.total};
   }finally{lock.releaseLock();}
 }
+
+// Dados históricos nunca são substituídos por atividades atuais. O erro de
+// leitura de um lote não impede os demais desafios nem a lista pessoal.
+function meuGiroHistoricoAplicarPainel_(itens,idDgmb){
+  var ss=getSpreadsheet_(),ctx=buildListaDesafiosContexto_(ss),mapa=ctx.estadoOperacional;
+  if(!mapa||!mapa.configurado)return itens;
+  var lotes=Object.create(null),id=normalizeText_(idDgmb);
+  return (itens||[]).map(function(item){
+    var d=Object.assign({},item),desafio=normalizeText_(d.id_desafio),ins=normalizeText_(d.id_inscricao);
+    d.estado_operacional=meuGiroEstadoOperacional_(mapa,desafio);
+    if(d.estado_operacional==='EM_OPERACAO')return d;
+    d.historico_atividades_disponivel=false;
+    d.historico_atividades=[];
+    if(d.estado_operacional==='INDETERMINADO')return d;
+    try{
+      if(!Object.prototype.hasOwnProperty.call(lotes,desafio))lotes[desafio]=meuGiroHistoricoConsulta_(ss,desafio);
+      var lote=lotes[desafio],v=lote&&lote.mapa[ins];
+      if(!v||v.id_dgmb!==id||normalizeText_(d.id_dgmb)!==id||v.id_item_estoque!==normalizeText_(d.id_item_estoque))return d;
+      ['nome_desafio','periodo_inicio','periodo_fim','periodo_desafio','modalidade_esportiva','meta_km','distancia_realizada','percentual_concluido','status_apuracao'].forEach(function(k){d[k]=v[k];});
+      d.historico_atividades_disponivel=true;
+      d.historico_atividades=v.atividades;
+      d.historico_lote=lote.lote;
+      d.status_usuario_no_fechamento=v.status_usuario_no_fechamento;
+      // Situação administrativa atual permanece separada para exceção auditada.
+    }catch(e){
+      Logger.log('[MEU_GIRO][HISTORICO] Lote histórico não confirmado: '+desafio);
+    }
+    return d;
+  });
+}
