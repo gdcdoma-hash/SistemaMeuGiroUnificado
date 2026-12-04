@@ -72,7 +72,8 @@ function meuGiroHistoricoPlanejar_(ss,idDesafio){
     var chave=normalizeText_(o.id_inscricao);if(chave)(porInscricao[chave]||(porInscricao[chave]=[])).push(o);
   });
   var valoresKm=sk.getDataRange().getValues(),layoutKm=getRegistroKmColumnIndexes_(valoresKm),vinculos=Object.create(null),atividades=Object.create(null);
-  if(layoutKm.idxId<0||layoutKm.idxData<0||layoutKm.idxKm<0)throw new Error('Cabeçalhos de atividades indisponíveis.');
+  var mapaKm=buildHeaderMap_(valoresKm[0]||[]);
+  if(getOptionalColumnIndex_(mapaKm,['id_dgmb'])<0||getOptionalColumnIndex_(mapaKm,['data_atividade','data atividade','data'])<0||getOptionalColumnIndex_(mapaKm,['km','distancia_km','distancia km'])<0)throw new Error('Cabeçalhos de atividades indisponíveis.');
   var pendencias=[],fotografias=[];
   // Usar somente o mesmo cálculo canônico do resumo, sem arredondar atividade individual.
   alvos.forEach(function(alvo){
