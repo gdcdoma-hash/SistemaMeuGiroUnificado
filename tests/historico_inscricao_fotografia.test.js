@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
-const read=p=>fs.readFileSync('Meu Giro/'+p,'utf8'),source=read('HistoricoInscricaoService.gs');
+const read=p=>fs.readFileSync('Meu Giro/'+p,'utf8'),source=read('HistoricoInscricaoService.gs')+'\n'+read('HistoricoRankingService.gs')+'\n'+read('RankingService.gs');
 const norm=v=>String(v==null?'':v).trim();
 const headers=['ID_DESAFIO_LISTA','ID_INSCRICAO','ID_DGMB','LOTE','TOTAL_LOTE','CAPTURADO_EM','HASH','PAYLOAD_JSON'];
 function env(){
@@ -13,21 +13,22 @@ function env(){
  const sheets=Object.fromEntries(Object.entries(data).map(([k,rows])=>[k,{getDataRange:()=>({getValues:()=>rows.map(r=>r.slice())}),getLastRow:()=>rows.length,getMaxRows:()=>100,getRange:(r,c,n,m)=>({setNumberFormat(){assert.equal(locked,true)},setValues(v){assert.equal(locked,true);writes++;v.forEach((x,i)=>rows[r-1+i]=x.slice())}})}]));
  const ss={getSheetByName:n=>sheets[n]||null};
  const mapa=rows=>({configurado:true,estados:Object.fromEntries(rows.slice(1).map(r=>[r[0],r[1]]))});
- const deps={SHEETS:{LISTA_DESAFIOS:'ListaDesafios',DESAFIO:'dgmbDesafios',MEU_GIRO_RESUMO:'MEU_GIRO_RESUMO',REGISTRO_KM:'REGISTRO_KM'},normalizeText_:norm,normalizarDataISO_:norm,isDataIsoValida_:s=>/^\d{4}-\d{2}-\d{2}$/.test(s),meuGiroHojeBrasilISO_:()=> '2026-12-04',meuGiroModalidadeCanonica_:v=>v||'CICLISMO',meuGiroAtividadeNoVinculo_:(a,v)=>a.data_atividade>=v.periodo_inicio&&a.data_atividade<=v.periodo_fim&&a.modalidade_esportiva===v.modalidade_esportiva,calcularStatusMeuGiroPorPercentual_:p=>p>=100?'CONCLUIDO':'STATUS_EM_ANALISE',
+ const deps={normalizarDataISO_:norm,parseLocalizedNumber_:v=>Number(v)||0,SHEETS:{LISTA_DESAFIOS:'ListaDesafios',DESAFIO:'dgmbDesafios',MEU_GIRO_RESUMO:'MEU_GIRO_RESUMO',REGISTRO_KM:'REGISTRO_KM'},normalizeText_:norm,normalizarDataISO_:norm,isDataIsoValida_:s=>/^\d{4}-\d{2}-\d{2}$/.test(s),meuGiroHojeBrasilISO_:()=> '2026-12-04',meuGiroModalidadeCanonica_:v=>v||'CICLISMO',meuGiroAtividadeNoVinculo_:(a,v)=>a.data_atividade>=v.periodo_inicio&&a.data_atividade<=v.periodo_fim&&a.modalidade_esportiva===v.modalidade_esportiva,calcularStatusMeuGiroPorPercentual_:p=>p>=100?'CONCLUIDO':'STATUS_EM_ANALISE',
  buildHeaderMap_:h=>Object.fromEntries(h.map((v,i)=>[v.toLowerCase(),i])),getOptionalColumnIndex_:(m,a)=>a.reduce((x,k)=>x>=0?x:(m[k]===undefined?-1:m[k]),-1),getIdDesafioColumnIndex_:m=>m.id_desafio,obterIdDesafioRegistro_:(r,i)=>r[i],meuGiroMapaEstadoOperacional_:mapa,meuGiroEstadoOperacional_:(m,i)=>m.estados[i]||'INDETERMINADO',
  obterVinculosDesafioUsuario_:a=>ins.slice(1).filter(r=>r[1]===a).map(r=>({id_inscricao:r[0],id_dgmb:a,id_desafio:r[2],id_item_estoque:'',nome_desafio:'Teste',periodo_inicio:'2026-11-01',periodo_fim:'2026-11-30',periodo_desafio:'2026-11',modalidade_esportiva:'CICLISMO',meta_km:100,status_usuario_desafio:a==='A1'?'CONCLUIDO':'NAO_CONCLUIDO',apto:true})),
  getRegistroKmColumnIndexes_:()=>({idxId:0,idxData:1,idxKm:2}),criarOpcoesRegistroKmReaproveitado_:(a,r)=>r,obterRegistrosKmUsuario_:(a,r)=>r.slice(1).filter(x=>x[0]===a).map(x=>({data_atividade:x[1],km:x[2],modalidade_esportiva:x[3]})),
  Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(a,s)=>Array.from(crypto.createHash(a).update(s).digest())},
- getSpreadsheet_:()=>ss,buildListaDesafiosContexto_:()=>({estadoOperacional:mapa(cat)}),Logger:{log(){}},
+ getAllObjects_:()=>[{ID_DGMB:'A1',Nome:'Atleta 1'},{ID_DGMB:'A2',Nome:'Atleta 2'}],getSpreadsheet_:()=>ss,buildListaDesafiosContexto_:()=>({estadoOperacional:mapa(cat)}),Logger:{log(){}},
  PropertiesService:{getScriptProperties:()=>({getProperty:()=>fixture?'D1':null})},ScriptApp:{getScriptId:()=>prod?'PROD':'1N-10MQMYaq_91O75W_TFF837vPR6KfSDpJwVQJNS7776IwGo56NuppzG'},dgmbMeuGiroSpreadsheetId_:()=> '1ivfrue_toKUiopYq1Xlx4UR_yFrKHFpyIgVn19xqEUA',
  LockService:{getScriptLock:()=>({waitLock(){assert.equal(locked,false);locked=true},releaseLock(){locked=false}})},SpreadsheetApp:{flush(){}}};
  const ctx=vm.createContext(deps);vm.runInContext(source,ctx);
+ ctx.rankingMG_criarIndiceCompetitivo_=()=>({por_inscricao:Object.fromEntries(ins.slice(1).map(r=>[r[1]+'|'+r[0],{id_inscricao:r[0],id_dgmb:r[1],id_desafio:r[2],tipo_desafio:'NORMAL',modalidade_esportiva:'CICLISMO',periodo_inicio:'2026-11-01',periodo_fim:'2026-11-30',meta_km:100,id_item_estoque:''}]))});
  return {ctx,ss,cat,ins,resumo,km,hist,setFixture:v=>fixture=v,setProd:v=>prod=v,writes:()=>writes,locked:()=>locked};
 }
 test('fotografia confere resumo e separa inscrição, modalidade, janela e precisão',()=>{
  const e=env(),p=e.ctx.meuGiroHistoricoPlanejar_(e.ss,'D1');
  assert.equal(p.pronto,true);assert.equal(p.total,2);assert.equal(e.writes(),0);
- const a=JSON.parse(p.fotografias[0].json);assert.equal(a.distancia_realizada,100);assert.equal(a.atividades.length,2);assert.equal(a.atividades.some(r=>r.activity_id||r.chave_edicao),false);assert.equal(p.hashLote.length,64);
+ const a=JSON.parse(p.fotografias[0].json);assert.equal(a.distancia_realizada,100);assert.equal(a.ranking.total,1);assert.equal(a.ranking.posicao_usuario,1);assert.equal(a.atividades.length,2);assert.equal(a.atividades.some(r=>r.activity_id||r.chave_edicao),false);assert.equal(p.hashLote.length,64);
  e.km[1][2]=61;assert.equal(e.ctx.meuGiroHistoricoPlanejar_(e.ss,'D1').pronto,false);
 });
 test('ausência ou duplicidade de resumo/identidade impede fotografia integral',()=>{
@@ -74,4 +75,14 @@ test('fotografia ausente não usa atividades atuais como se fossem históricas',
 test('serviços e interface compilam e painel inicial e leve usam a mesma fotografia',()=>{
  new vm.Script(source);new vm.Script(read('PainelService.gs'));new vm.Script(read('Script.html').replace(/^\s*<script>\s*/,'').replace(/\s*<\/script>\s*$/,''));
  assert.equal((read('PainelService.gs').match(/meuGiroHistoricoAplicarPainel_\(desafio.desafios \|\| \[\],id\)/g)||[]).length,2);
+});
+
+test('ranking histórico mantém classificação, inclusive quando resumo atual e nomes mudam',()=>{
+ const e=env();e.setFixture(true);const p=e.ctx.meuGiroHistoricoPlanejar_(e.ss,'D1');assert.equal(p.pronto,true);
+ e.ctx.meuGiroHistoricoGravarFixture_('D1',p.hashLote);e.cat[1][1]='ARQUIVADO';e.resumo[1][5]=5;
+ e.ctx.meuGiroEstadoOperacionalAtual_=id=>e.cat.find(x=>x[0]===id)[1];
+ const r=e.ctx.getRanking('A1','D1','','I1');assert.equal(r.historico,true);assert.equal(r.data[0].distancia_realizada,100);assert.equal(r.posicao_usuario,1);
+ assert.equal(e.ctx.getRanking('A2','D1','','I1').ok,false);assert.equal(e.ctx.getRanking('A1','D1','','').ok,false);
+ const nao=e.ctx.getRanking('A2','D1','','I2');assert.equal(nao.historico,true);assert.equal(nao.posicao_usuario,0);
+ e.hist[1][7]+=' ';assert.equal(e.ctx.getRanking('A1','D1','','I1').ok,false);
 });
