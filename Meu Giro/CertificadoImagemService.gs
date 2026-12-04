@@ -1,6 +1,6 @@
 function gerarCertificadoImagem_(contexto) {
   var ctx = contexto || {};
-  var protegido=ctx.estado_operacional && ctx.estado_operacional!=='EM_OPERACAO';
+  var protegido=(ctx.estado_operacional && ctx.estado_operacional!=='EM_OPERACAO')||(typeof meuGiroCoordenacaoBloqueia_==='function'&&meuGiroCoordenacaoBloqueia_(ctx.id_desafio,true));
   var dadosVisuais = certificadoBuscarDadosVisuais_(ctx);
   // Consulta histórica não cria pasta nem altera permissões do arquivo existente.
   var pastaDestino;
