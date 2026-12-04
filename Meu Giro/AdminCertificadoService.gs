@@ -245,6 +245,8 @@ function atualizarStatusValidacaoCertificadoAdmin(payload) {
       return { ok: false, code: 'CERTIFICADO_INSCRICAO_ALTERADA', msg: 'A inscrição foi alterada antes da atualização administrativa.' };
     }
 
+    var desafioConfirmado=obterIdDesafioRegistro_(rowConfirmacao,idxIdDesafio,idxObsRegistro);
+    if(meuGiroEstadoOperacionalAtual_(desafioConfirmado)!=='EM_OPERACAO')return {ok:false,code:'DESAFIO_PROTEGIDO',msg:'Desafio protegido. Validação do certificado somente consulta.'};
     sh.getRange(linhaAtualizacao, idxStatusValidacao + 1).setValue(novoStatus);
     SpreadsheetApp.flush();
     var statusFinalSalvo = adminCertificadoNormalizarStatusValidacao_(sh.getRange(linhaAtualizacao, idxStatusValidacao + 1).getValue());
